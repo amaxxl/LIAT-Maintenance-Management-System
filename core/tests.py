@@ -251,6 +251,7 @@ class WorkflowTests(TestCase):
         # transitions, or historical identity via the Admin interface.
         superuser = User.objects.create_superuser(
             'reviewer', 'reviewer@example.invalid', 'LocalTest123!')
+        Profile.objects.create(user=superuser, role=Profile.ADMIN)
         self.client.force_login(superuser)
         model_admin = admin.site._registry[R]
         for field in ('reporter', 'equipment', 'problem_type', 'status',
@@ -526,3 +527,77 @@ class WorkflowTests(TestCase):
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, R.REJECTED)
         self.assertEqual(StatusHistory.objects.get(request=self.req).reason, 'Duplicate ticket')
+
+class AdministratorPermissionTests(TestCase):
+    """Prevent stale Django privileges from bypassing the current LIAT role."""
+
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='security_admin', password='TemporaryTest123!',
+            is_staff=True, is_superuser=True,
+        )
+        self.profile = Profile.objects.create(
+            user=self.admin_user, role=Profile.ADMIN,
+        )
+
+    def test_liat_administrator_can_access_admin_and_equipment_form(self):
+        self.client.force_login(self.admin_user)
+        self.assertEqual(self.client.get(reverse('admin:index')).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse('admin:core_equipment_add')).status_code, 200
+        )
+
+    def test_role_downgrade_blocks_admin_without_relogin(self):
+        self.client.force_login(self.admin_user)
+        self.assertEqual(self.client.get(reverse('admin:index')).status_code, 200)
+        self.profile.role = Profile.REQUESTER
+        self.profile.save(update_fields=['role'])
+        # The old Django privilege flags must never override the LIAT role.
+        self.assertRedirects(
+            self.client.get(reverse('admin:index')),
+            '/admin/login/?next=/admin/', fetch_redirect_response=False,
+        )
+
+    def test_role_downgrade_blocks_direct_equipment_creation(self):
+        self.client.force_login(self.admin_user)
+        self.profile.role = Profile.REQUESTER
+        self.profile.save(update_fields=['role'])
+        url = reverse('admin:core_equipment_add')
+        for method in (self.client.get, self.client.post):
+            with self.subTest(method=method.__name__):
+                self.assertRedirects(
+                    method(url), f'/admin/login/?next={url}',
+                    fetch_redirect_response=False,
+                )
+
+    def test_ordinary_requester_cannot_access_admin(self):
+        user = User.objects.create_user(
+            username='security_requester', password='TemporaryTest123!'
+        )
+        Profile.objects.create(user=user, role=Profile.REQUESTER)
+        self.client.force_login(user)
+        self.assertRedirects(
+            self.client.get(reverse('admin:index')),
+            '/admin/login/?next=/admin/', fetch_redirect_response=False,
+        )
+
+    def test_role_downgrade_removes_django_privileges(self):
+        # Profile.save() must revoke privileges at the User-model level.
+        self.admin_user.refresh_from_db()
+        self.assertTrue(self.admin_user.is_staff)
+        self.assertTrue(self.admin_user.is_superuser)
+
+        self.profile.role = Profile.REQUESTER
+        self.profile.save(update_fields=['role'])
+
+        self.admin_user.refresh_from_db()
+        self.assertFalse(self.admin_user.is_staff)
+        self.assertFalse(self.admin_user.is_superuser)
+
+        # Access remains denied after the role downgrade.
+        self.client.force_login(self.admin_user)
+        self.assertRedirects(
+            self.client.get(reverse('admin:index')),
+            '/admin/login/?next=/admin/',
+            fetch_redirect_response=False,
+        )
