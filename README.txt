@@ -1,5 +1,5 @@
 LIAT MAINTENANCE MANAGEMENT SYSTEM
-Stage 3 Django Prototype | Documentation revision: 23 November 2026
+Stage 3 Django Prototype | Documentation revision: 15 December 2026
 ===============================================================
 
 1. PURPOSE AND SCOPE
@@ -16,8 +16,8 @@ The application is for LOCAL DEMONSTRATION only. It is not a production service.
 ------------------------
 - Windows 11 with PowerShell; VS Code is optional.
 - Python 3.14.5 is the version used in the developer's tested Windows setup.
-  Use Python 3.14.x for the closest match. Other versions have not been
-  verified for this submission.
+  Python 3.12.16 was independently used for an earlier revision by the supervisor.
+  For a new environment, verify compatible Python and Django versions.
 - pip, supplied with Python.
 - Dependencies in requirements.txt: Django >=5.2,<6.0 and
   psycopg[binary] >=3.2,<4.0. The developer previously tested Django 5.2.19.
@@ -29,7 +29,7 @@ The application is for LOCAL DEMONSTRATION only. It is not a production service.
 Download the repository as a ZIP or clone it using Git. Open a PowerShell
 terminal INSIDE the folder containing manage.py (not inside core/).
 
-  py -3.14 -m venv .venv
+  py -m venv .venv
   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
   .\.venv\Scripts\python.exe manage.py migrate
   .\.venv\Scripts\python.exe manage.py seed_demo
@@ -38,8 +38,8 @@ terminal INSIDE the folder containing manage.py (not inside core/).
   .\.venv\Scripts\python.exe manage.py test
   .\.venv\Scripts\python.exe manage.py runserver
 
-If the Python launcher does not recognize -3.14, verify the installed version
-with 'py --version' and use 'py -m venv .venv' when it is Python 3.14.x.
+Check the installed interpreter with `py --version`. Python 3.12 and 3.14
+are supported by Django 5.2, but the latest revision must be tested separately.
 Use the exact commands above on separate lines. Stop the server with Ctrl+C.
 
 IMPORTANT: Run 'migrate' using the INCLUDED migration files. Do not generate
@@ -120,17 +120,27 @@ coordinator2, and inspect reports and dashboard filters.
 -------------------------------------------
 Command: .\.venv\Scripts\python.exe manage.py test
 
-On 23 November 2026, the developer reported the following result from the
-existing Windows development environment:
-  Found 33 test(s).
+Previously, the developer observed 38 successful tests in the Windows setup.
+Four new automated regression tests cover inactive login, account deactivation/
+reactivation, and injected-failure rollback for status and assignment history.
+The current core/tests.py thus contains 42 discovered test methods.
+
+On 15 December 2026 in an isolated Linux review environment:
+  Found 42 test(s).
   System check identified no issues (0 silenced).
-  Ran 33 tests in 217.864s
+  Ran 42 tests in 1.430s
   OK
 
-These results establish that the suite passed on that existing setup.
-They DO NOT establish that this revised documentation/startup script has
-been checked from a fresh clone. A clean-install test and an end-to-end
-browser walkthrough still need to be verified before the final submission.
+This verification used the same Django 5.2.19 framework and a TEMPORARY
+fast password hasher solely to speed up testing. The normal project settings
+were NOT changed. Four new tests also passed with normal hashing.
+Running the full suite with the normal password hasher on the review machine
+was stopped because it exceeded the runner time limit; this is not a failure
+result and is not an independent university-laptop verification.
+
+To reproduce with normal settings, run the command at the start of this section.
+Cross-group transfer, 3-participant usability measurement, database backup/
+restore, and deployment on a second physical computer remain unverified.
 
 9. DATABASE, VERSION HISTORY AND BACKUP
 ---------------------------------------

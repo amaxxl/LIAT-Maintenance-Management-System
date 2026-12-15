@@ -1,28 +1,651 @@
+
 {% extends 'core/base.html' %}
+
 {% block content %}
-<h1>Maintenance requests</h1>
-<p class="muted">Signed in as {{ role|title }}. Requests are filtered to your authorised records.</p>
-{% if can_report %}<a class="btn" href="{% url 'create_request' %}">+ Report equipment fault</a>{% endif %}
-{% if can_see_reports %}<a class="btn secondary" href="{% url 'reports' %}">View maintenance reports</a>{% endif %}
-<form method="get" class="filters" aria-label="Filter maintenance requests">
-  <div><label for="q">Search asset or text</label><input id="q" name="q" value="{{ filters.q|default:'' }}" placeholder="Asset tag or title"></div>
-  <div><label for="equipment">Equipment</label><select name="equipment" id="equipment"><option value="">All equipment</option>{% for e in equipment_choices %}{% with eid=e.pk|stringformat:"s" %}<option value="{{ e.pk }}" {% if filters.equipment == eid %}selected{% endif %}>{{ e.asset_tag }} — {{ e.name }}</option>{% endwith %}{% endfor %}</select></div>
-  <div><label for="status">Status</label><select name="status" id="status"><option value="">All statuses</option>{% for value,label in statuses %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-  <div><label for="priority">Priority</label><select name="priority" id="priority"><option value="">All priorities</option>{% for value,label in priority_options %}<option value="{{ value }}" {% if filters.priority == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-  <div><label for="group">Maintenance group</label><select id="group" name="group"><option value="">All groups</option>{% for g in groups %}{% with gid=g.pk|stringformat:"s" %}<option value="{{ g.pk }}" {% if filters.group == gid %}selected{% endif %}>{{ g.name }}</option>{% endwith %}{% endfor %}</select></div>
-  <div><label for="date_from">Submitted from</label><input type="date" id="date_from" name="date_from" value="{{ filters.date_from|default:'' }}"></div>
-  <div><label for="date_to">Submitted through</label><input type="date" id="date_to" name="date_to" value="{{ filters.date_to|default:'' }}"></div>
-  <div><label for="overdue">Due date</label><select name="overdue" id="overdue"><option value="">Any</option><option value="1" {% if filters.overdue == '1' %}selected{% endif %}>Overdue only</option></select></div>
-  <div><button type="submit">Apply filters</button> <a href="{% url 'dashboard' %}">Reset</a></div>
-</form>
-<p class="small">Submitted from/through filters use the date the request was created. The due-date filter shows overdue, unfinished work.</p>
-<div class="table-scroll"><table>
-<thead><tr><th>ID</th><th>Title</th><th>Asset</th><th>Status</th><th>Priority</th><th>Group</th><th>Technician</th></tr></thead>
-<tbody>{% for x in requests %}<tr>
-<td><a href="{% url 'request_detail' x.pk %}">#{{ x.pk }}</a></td>
-<td>{{ x.title }}</td><td>{{ x.equipment.asset_tag }}</td>
-<td><span class="badge">{{ x.get_status_display }}</span></td><td>{{ x.get_priority_display }}</td>
-<td>{{ x.group.name|default:'Intake queue' }}</td><td>{{ x.technician.username|default:'Unassigned' }}</td>
-</tr>{% empty %}<tr><td colspan="7">No matching visible requests.</td></tr>{% endfor %}</tbody>
-</table></div>
+
+<style>
+  .dash-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 26px;
+  }
+
+  .dash-heading h1 {
+    margin-bottom: 8px;
+  }
+
+  .dash-subtitle {
+    color: #64748b;
+    margin: 0;
+  }
+
+  .dash-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin: 24px 0 32px;
+  }
+
+  .summary-card {
+    background: white;
+    padding: 21px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .summary-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--card-color);
+  }
+
+  .summary-card .card-label {
+    font-size: 13px;
+    font-weight: 650;
+    color: #64748b;
+  }
+
+  .summary-card .card-number {
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    margin-top: 9px;
+    line-height: 1.2;
+    color: #172b4d;
+  }
+
+  .summary-card .card-caption {
+    margin-top: 8px;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
+  .card-total { --card-color: #2563eb; }
+  .card-review { --card-color: #eab308; }
+  .card-active { --card-color: #8b5cf6; }
+  .card-finished { --card-color: #16a34a; }
+
+  .section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 17px;
+  }
+
+  .section-heading h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  .filter-panel {
+    padding: 21px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+    margin-bottom: 30px;
+  }
+
+  .filter-panel .filters {
+    margin: 0;
+    grid-template-columns:
+      repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+  }
+
+  .filter-panel label {
+    font-size: 12px;
+    color: #475569;
+  }
+
+  .filter-panel input,
+  .filter-panel select {
+    background: white;
+    width: 100%;
+    max-width: none;
+  }
+
+  .filter-buttons {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .reset-link {
+    text-decoration: none;
+    color: #64748b;
+    font-weight: 650;
+  }
+
+  .reset-link:hover {
+    color: #2563eb;
+  }
+
+  .filter-help {
+    font-size: 12px;
+    color: #64748b;
+    margin: 15px 0 0;
+  }
+
+  .request-table {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .request-table .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .request-table table {
+    margin: 0;
+    width: 100%;
+  }
+
+  .request-table th {
+    padding: 15px;
+    background: #f8fafc;
+  }
+
+  .request-table td {
+    padding: 16px 15px;
+  }
+
+  .request-id {
+    color: #2563eb;
+    font-weight: 800;
+    text-decoration: none;
+  }
+
+  .request-id:hover {
+    text-decoration: underline;
+  }
+
+  .request-title {
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  .asset-code {
+    color: #64748b;
+    font-size: 12px;
+  }
+
+  .status-pill,
+  .priority-pill {
+    display: inline-block;
+    border-radius: 20px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 750;
+    white-space: nowrap;
+    background: #e2e8f0;
+    color: #475569;
+  }
+
+  .status-pill[data-tone="review"] {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .status-pill[data-tone="active"] {
+    background: #dbeafe;
+    color: #1d4ed8;
+  }
+
+  .status-pill[data-tone="finished"] {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  .status-pill[data-tone="returned"] {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+
+  .priority-pill[data-tone="high"] {
+    background: #fee2e2;
+    color: #b91c1c;
+  }
+
+  .priority-pill[data-tone="medium"] {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  .priority-pill[data-tone="low"] {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  .empty-state {
+    padding: 38px 20px !important;
+    text-align: center;
+    color: #64748b;
+  }
+
+  .table-footer {
+    padding: 14px 18px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: 12px;
+  }
+
+  @media (max-width: 1050px) {
+    .summary-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .summary-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .dash-heading {
+      flex-direction: column;
+    }
+
+    .dash-actions,
+    .dash-actions .btn {
+      width: 100%;
+    }
+
+    .summary-card .card-number {
+      font-size: 28px;
+    }
+  }
+</style>
+
+<!-- PAGE HEADING -->
+
+<div class="dash-heading">
+  <div>
+    <h1>Maintenance Dashboard</h1>
+    <p class="dash-subtitle">
+      Signed in as {{ role|title }}.
+      View and manage your authorised maintenance requests.
+    </p>
+  </div>
+
+  <div class="dash-actions">
+    {% if can_report %}
+      <a class="btn" href="{% url 'create_request' %}">
+        + Report equipment fault
+      </a>
+    {% endif %}
+
+    {% if can_see_reports %}
+      <a class="btn secondary" href="{% url 'reports' %}">
+        View reports
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- SUMMARY CARDS -->
+
+<div class="summary-grid" aria-label="Visible request summary">
+
+  <div class="summary-card card-total">
+    <div class="card-label">Total Requests</div>
+    <div class="card-number" id="metric-total">
+      {{ requests|length }}
+    </div>
+    <div class="card-caption">
+      Visible requests
+    </div>
+  </div>
+
+  <div class="summary-card card-review">
+    <div class="card-label">Awaiting Review</div>
+    <div class="card-number" id="metric-review">0</div>
+    <div class="card-caption">
+      Submitted or under review
+    </div>
+  </div>
+
+  <div class="summary-card card-active">
+    <div class="card-label">Active Work</div>
+    <div class="card-number" id="metric-active">0</div>
+    <div class="card-caption">
+      Assigned or in progress
+    </div>
+  </div>
+
+  <div class="summary-card card-finished">
+    <div class="card-label">Finished Work</div>
+    <div class="card-number" id="metric-finished">0</div>
+    <div class="card-caption">
+      Completed or closed
+    </div>
+  </div>
+
+</div>
+
+<!-- FILTER SECTION -->
+
+<div class="section-heading">
+  <h2>Search &amp; Filters</h2>
+  <span class="small">
+    Find maintenance requests
+  </span>
+</div>
+
+<div class="filter-panel">
+
+  <form method="get"
+        class="filters"
+        aria-label="Filter maintenance requests">
+
+    <div>
+      <label for="q">Search asset or text</label>
+      <input
+        id="q"
+        name="q"
+        value="{{ filters.q|default:'' }}"
+        placeholder="Asset tag or title">
+    </div>
+
+    <div>
+      <label for="equipment">Equipment</label>
+      <select name="equipment" id="equipment">
+        <option value="">All equipment</option>
+        {% for e in equipment_choices %}
+          {% with eid=e.pk|stringformat:"s" %}
+            <option value="{{ e.pk }}"
+              {% if filters.equipment == eid %}selected{% endif %}>
+              {{ e.asset_tag }} — {{ e.name }}
+            </option>
+          {% endwith %}
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="status">Status</label>
+      <select name="status" id="status">
+        <option value="">All statuses</option>
+        {% for value,label in statuses %}
+          <option value="{{ value }}"
+            {% if filters.status == value %}selected{% endif %}>
+            {{ label }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="priority">Priority</label>
+      <select name="priority" id="priority">
+        <option value="">All priorities</option>
+        {% for value,label in priority_options %}
+          <option value="{{ value }}"
+            {% if filters.priority == value %}selected{% endif %}>
+            {{ label }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="group">Maintenance group</label>
+      <select id="group" name="group">
+        <option value="">All groups</option>
+        {% for g in groups %}
+          {% with gid=g.pk|stringformat:"s" %}
+            <option value="{{ g.pk }}"
+              {% if filters.group == gid %}selected{% endif %}>
+              {{ g.name }}
+            </option>
+          {% endwith %}
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label for="date_from">Submitted from</label>
+      <input
+        type="date"
+        id="date_from"
+        name="date_from"
+        value="{{ filters.date_from|default:'' }}">
+    </div>
+
+    <div>
+      <label for="date_to">Submitted through</label>
+      <input
+        type="date"
+        id="date_to"
+        name="date_to"
+        value="{{ filters.date_to|default:'' }}">
+    </div>
+
+    <div>
+      <label for="overdue">Due date</label>
+      <select name="overdue" id="overdue">
+        <option value="">Any</option>
+        <option value="1"
+          {% if filters.overdue == '1' %}selected{% endif %}>
+          Overdue only
+        </option>
+      </select>
+    </div>
+
+    <div class="filter-buttons">
+      <button type="submit">Apply filters</button>
+      <a class="reset-link" href="{% url 'dashboard' %}">
+        Reset
+      </a>
+    </div>
+
+  </form>
+
+  <p class="filter-help">
+    Submitted dates refer to request creation.
+    Overdue filtering shows unfinished work past its due date.
+  </p>
+
+</div>
+
+<!-- REQUEST TABLE -->
+
+<div class="section-heading">
+  <h2>Maintenance Requests</h2>
+  <span class="small">
+    {{ requests|length }} visible request{{ requests|length|pluralize }}
+  </span>
+</div>
+
+<div class="request-table">
+  <div class="table-scroll">
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Title</th>
+          <th>Asset</th>
+          <th>Status</th>
+          <th>Priority</th>
+          <th>Group</th>
+          <th>Technician</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for x in requests %}
+          <tr data-request-row
+              data-status="{{ x.get_status_display }}">
+
+            <td>
+              <a class="request-id"
+                 href="{% url 'request_detail' x.pk %}">
+                #{{ x.pk }}
+              </a>
+            </td>
+
+            <td>
+              <span class="request-title">
+                {{ x.title }}
+              </span>
+            </td>
+
+            <td>
+              <span class="asset-code">
+                {{ x.equipment.asset_tag }}
+              </span>
+            </td>
+
+            <td>
+              <span class="status-pill"
+                    data-status-pill>
+                {{ x.get_status_display }}
+              </span>
+            </td>
+
+            <td>
+              <span class="priority-pill"
+                    data-priority-pill>
+                {{ x.get_priority_display }}
+              </span>
+            </td>
+
+            <td>
+              {{ x.group.name|default:'Intake queue' }}
+            </td>
+
+            <td>
+              {{ x.technician.username|default:'Unassigned' }}
+            </td>
+
+          </tr>
+
+        {% empty %}
+          <tr>
+            <td colspan="7" class="empty-state">
+              No matching visible requests.
+              Try adjusting your filters.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+  </div>
+
+  <div class="table-footer">
+    Request information is restricted to authorised users.
+    Select a request ID to view its details and history.
+  </div>
+</div>
+
+<!-- PRESENTATION-ONLY DASHBOARD COUNTS AND COLORS -->
+
+<script>
+(function () {
+  const rows = document.querySelectorAll(
+    "[data-request-row]"
+  );
+
+  const totals = {
+    review: 0,
+    active: 0,
+    finished: 0
+  };
+
+  function normalize(value) {
+    return (value || "")
+      .toLowerCase()
+      .replace(/[_-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  rows.forEach(function (row) {
+    const status = normalize(row.dataset.status);
+    const statusPill = row.querySelector(
+      "[data-status-pill]"
+    );
+    const priorityPill = row.querySelector(
+      "[data-priority-pill]"
+    );
+
+    if (
+      status === "submitted" ||
+      status === "under review"
+    ) {
+      totals.review++;
+      statusPill.dataset.tone = "review";
+
+    } else if (
+      status === "assigned" ||
+      status === "in progress"
+    ) {
+      totals.active++;
+      statusPill.dataset.tone = "active";
+
+    } else if (
+      status === "completed" ||
+      status === "closed"
+    ) {
+      totals.finished++;
+      statusPill.dataset.tone = "finished";
+
+    } else if (status.includes("return")) {
+      statusPill.dataset.tone = "returned";
+    }
+
+    const priority = normalize(
+      priorityPill.textContent
+    );
+
+    if (
+      priority === "high" ||
+      priority === "urgent" ||
+      priority === "critical"
+    ) {
+      priorityPill.dataset.tone = "high";
+
+    } else if (priority === "medium") {
+      priorityPill.dataset.tone = "medium";
+
+    } else if (priority === "low") {
+      priorityPill.dataset.tone = "low";
+    }
+  });
+
+  document.getElementById("metric-total").textContent =
+    rows.length;
+
+  document.getElementById("metric-review").textContent =
+    totals.review;
+
+  document.getElementById("metric-active").textContent =
+    totals.active;
+
+  document.getElementById("metric-finished").textContent =
+    totals.finished;
+})();
+</script>
+
 {% endblock %}

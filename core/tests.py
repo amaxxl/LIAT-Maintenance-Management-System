@@ -1,6 +1,7 @@
 """Workflow, permission, UI validation, history and reporting regression tests."""
 from django.test import TestCase
 from datetime import timedelta
+from unittest.mock import patch
 from django.utils import timezone
 from django.contrib import admin
 from django.urls import reverse
@@ -527,6 +528,56 @@ class WorkflowTests(TestCase):
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, R.REJECTED)
         self.assertEqual(StatusHistory.objects.get(request=self.req).reason, 'Duplicate ticket')
+
+
+    def test_inactive_accounts_cannot_log_in_or_use_protected_pages(self):
+        """FR-01: inactive accounts cannot authenticate or access protected views."""
+        self.assertTrue(self.client.login(username=self.requester.username, password='StrongDemo123!'))
+        self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+        self.client.logout()
+        self.requester.is_active = False
+        self.requester.save(update_fields=['is_active'])
+        self.assertFalse(self.client.login(username=self.requester.username, password='StrongDemo123!'))
+        response = self.client.get(reverse('dashboard'))
+        self.assertNotEqual(response.status_code, 200)
+        with self.assertRaises(PermissionDenied):
+            role(self.requester)
+
+    def test_account_deactivation_and_reactivation_controls_access(self):
+        """FR-03: an account can be disabled and then re-enabled."""
+        self.requester.is_active = False
+        self.requester.save(update_fields=['is_active'])
+        self.assertFalse(self.client.login(username='employee', password='StrongDemo123!'))
+        self.requester.is_active = True
+        self.requester.save(update_fields=['is_active'])
+        self.assertTrue(self.client.login(username='employee', password='StrongDemo123!'))
+        self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+
+    def test_status_change_rolls_back_if_history_write_fails(self):
+        """NFR-03: a failed history insert must not commit the status change."""
+        with patch('core.services.StatusHistory.objects.create', side_effect=RuntimeError('injected history failure')):
+            with self.assertRaisesRegex(RuntimeError, 'injected history failure'):
+                perform_action(self.req.pk, self.coord, 'review', reason='Review started')
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.SUBMITTED)
+        self.assertFalse(StatusHistory.objects.filter(request=self.req).exists())
+
+    def test_assignment_rolls_back_if_status_history_write_fails(self):
+        """NFR-03: both request and assignment history roll back together."""
+        perform_action(self.req.pk, self.coord, 'review')
+        self.req.refresh_from_db()
+        before_status = self.req.status
+        with patch('core.services.StatusHistory.objects.create', side_effect=RuntimeError('injected status failure')):
+            with self.assertRaisesRegex(RuntimeError, 'injected status failure'):
+                perform_action(self.req.pk, self.coord, 'assign', group=self.group,
+                               technician=self.tech, reason='Assign qualified technician')
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, before_status)
+        self.assertIsNone(self.req.group_id)
+        self.assertIsNone(self.req.technician_id)
+        self.assertFalse(AssignmentHistory.objects.filter(request=self.req).exists())
+        self.assertEqual(StatusHistory.objects.filter(request=self.req).count(), 1)
+
 
 class AdministratorPermissionTests(TestCase):
     """Prevent stale Django privileges from bypassing the current LIAT role."""

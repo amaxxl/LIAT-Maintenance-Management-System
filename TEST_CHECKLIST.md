@@ -1,9 +1,16 @@
-# LIAT Maintenance Management System — final verification checklist
+# LIAT Maintenance Management System — verification checklist (15 December 2026)
 
-**Existing development setup:** On 23 November 2026, the developer reported
-`Ran 33 tests ... OK` with zero Django system-check issues. Those results do
-**not** yet verify a completely clean clone or the latest documentation/script.
-Record fresh results and browser observations honestly before submission.
+**Automated verification:** Source contains 42 Django tests, comprising the
+previous 38 and four additional inactive-account/rollback regressions.
+On 15 December 2026, all 42 tests passed with Django 5.2.19 in an isolated
+Linux review environment with a test-only fast password hasher; four new
+regressions also passed under the regular hasher. Do not equate this with a
+completed real-user usability test or clean installation on a university laptop.
+
+**Outstanding supervisor requirements:** controlled transfer between separately
+scoped maintenance groups; corrected UML/ER diagrams; full account-lifecycle
+and administrator master-data acceptance checks; 3-person usability study;
+database backup+restore comparison; cross-machine installation test.
 
 ## Fresh-install verification
 
@@ -56,9 +63,16 @@ unauthorised database change. Capture screenshots if used in the thesis.
 - [ ] Final thesis states only features truly present in this version.
 - [ ] Process/state/sequence diagrams are distinct and match the code.
 - [ ] No `.venv`, local `.sqlite3`, real credentials or `.env` files in Git.
-- [ ] Private GitHub repository is shared with the supervisor if needed.
+- [ ] Updated public GitHub repository is accessible to the supervisor.
 - [ ] Final commit and ZIP, if sent, contain source, migrations, tests,
       requirements and `README.txt`.
+
+## Additional automated evidence
+
+- Inactive user login is rejected; deactivation then reactivation restores login.
+- Injected `StatusHistory` write failure rolls back the status change.
+- Injected status-history failure during assignment rolls back both the request update and assignment history.
+- These four test methods are in `core/tests.py`.
 
 ## Known limits
 

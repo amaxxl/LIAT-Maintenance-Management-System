@@ -9,7 +9,7 @@ A local demonstration application for managing maintenance requests in one ficti
 Open a terminal in the project root (the directory containing `manage.py`):
 
 ```powershell
-py -3.14 -m venv .venv
+py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py seed_demo
@@ -17,7 +17,7 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/login/>. Python 3.14.5 and Django 5.2.19 were used in the developer's Windows environment. `requirements.txt` expresses the supported dependency ranges; exact cross-version compatibility has not been independently verified.
+Open <http://127.0.0.1:8000/login/>. The prototype was developed on Python 3.14.5 with Django 5.2.19. The supervisor separately verified an earlier revision with Python 3.12.16 and Django 5.2.19. For the new revision, test on the target machine before making portability claims.
 
 **Do not run `makemigrations` during normal setup.** The tracked files `core/migrations/0001_initial.py` and `core/migrations/0002_duedatehistory.py` are included; `migrate` applies them.
 
@@ -32,10 +32,10 @@ Open <http://127.0.0.1:8000/login/>. Python 3.14.5 and Django 5.2.19 were used i
 
 ## Verification
 
-On 23 November 2026 the developer ran **33 Django tests**, all passing, with zero system-check issues in the existing Windows setup. A full fresh-clone verification and final browser walkthrough remain to be completed. See `TEST_CHECKLIST.md`.
+The current release contains **42 discovered Django tests** (38 previously present in `core/tests.py` plus 4 targeted regression tests). On 15 December 2026, 42/42 passed in an isolated Linux verification environment using Django 5.2.19 and a **test-only fast password hasher**; no production settings were changed. Four targeted tests additionally passed using the normal password hasher. Full fresh-clone verification on a university laptop, end-to-end usability testing, and database restoration remain pending. See `TEST_CHECKLIST.md`.
 
 ## Scope and safety
 
 **Local prototype only.** The running UI uses Django templates and SQLite; Vue, Django REST Framework, a verified PostgreSQL deployment and production hosting are **not implemented** in this release. The source contains fictional demo credentials and development-only defaults; do not deploy this project on the public internet or commit a local SQLite database or real secrets. See `README.txt` for the complete explanation.
 
-Development history is preserved through the Git commit log. Thesis descriptions should reflect only verified features and clearly disclose AI assistance as required by university policy.
+Development history is preserved through the Git commit log when this revision is committed to the repository. Thesis descriptions should reflect only verified features and clearly disclose AI assistance as required by university policy.

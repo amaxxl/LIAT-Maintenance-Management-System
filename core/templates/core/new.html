@@ -1,1 +1,225 @@
-{% extends 'core/base.html' %}{% block content %}<h1>Report equipment fault</h1><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Submit request</button></form>{% endblock %}
+
+{% extends 'core/base.html' %}
+
+{% block content %}
+
+<style>
+  .report-container {
+    max-width: 780px;
+    margin: 0 auto;
+  }
+
+  .report-heading {
+    margin-bottom: 26px;
+  }
+
+  .report-heading h1 {
+    margin-bottom: 8px;
+  }
+
+  .report-heading p {
+    color: #64748b;
+    margin: 0;
+  }
+
+  .report-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .report-card-header {
+    padding: 22px 26px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .report-card-header h2 {
+    margin: 0;
+    font-size: 18px;
+    color: #172b4d;
+  }
+
+  .report-card-header p {
+    margin: 5px 0 0;
+    color: #64748b;
+    font-size: 13px;
+  }
+
+  .report-card-body {
+    padding: 26px;
+  }
+
+  .report-card-body form > p {
+    margin: 0 0 20px;
+  }
+
+  .report-card-body label {
+    display: block;
+    margin: 0 0 7px;
+    font-weight: 700;
+    color: #334155;
+    font-size: 13px;
+  }
+
+  .report-card-body input,
+  .report-card-body select,
+  .report-card-body textarea {
+    width: 100%;
+    max-width: none;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 12px 14px;
+    background: white;
+    font-size: 14px;
+  }
+
+  .report-card-body input[type="checkbox"],
+  .report-card-body input[type="radio"] {
+    width: auto;
+  }
+
+  .report-card-body textarea {
+    min-height: 120px;
+    resize: vertical;
+  }
+
+  .report-card-body input:focus,
+  .report-card-body select:focus,
+  .report-card-body textarea:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37,99,235,.10);
+  }
+
+  .report-card-body .helptext {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  .report-card-body .errorlist {
+    margin: 6px 0;
+    padding-left: 20px;
+    color: #b91c1c;
+    font-size: 13px;
+  }
+
+  .report-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 28px;
+    padding-top: 22px;
+    border-top: 1px solid #e2e8f0;
+  }
+
+  .submit-btn {
+    background: #2563eb;
+    border-radius: 9px;
+    padding: 12px 22px;
+    font-weight: 700;
+  }
+
+  .submit-btn:hover {
+    background: #1d4ed8;
+  }
+
+  .cancel-btn {
+    background: #f1f5f9;
+    color: #334155;
+    border-radius: 9px;
+    padding: 12px 20px;
+    text-decoration: none;
+    font-weight: 650;
+  }
+
+  .cancel-btn:hover {
+    background: #e2e8f0;
+  }
+
+  .report-info {
+    margin-top: 20px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 11px;
+    padding: 17px 20px;
+    color: #1e40af;
+    font-size: 13px;
+  }
+
+  @media (max-width: 600px) {
+    .report-card-header,
+    .report-card-body {
+      padding: 18px;
+    }
+
+    .report-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .report-actions .btn,
+    .report-actions button,
+    .cancel-btn {
+      text-align: center;
+      width: 100%;
+    }
+  }
+</style>
+
+<div class="report-container">
+
+  <div class="report-heading">
+    <h1>Report Equipment Fault</h1>
+    <p>
+      Submit a maintenance request for equipment
+      requiring inspection or repair.
+    </p>
+  </div>
+
+  <div class="report-card">
+
+    <div class="report-card-header">
+      <h2>New Maintenance Request</h2>
+      <p>
+        Provide the equipment and fault details below.
+      </p>
+    </div>
+
+    <div class="report-card-body">
+
+      <form method="post">
+        {% csrf_token %}
+
+        {{ form.as_p }}
+
+        <div class="report-actions">
+          <button type="submit" class="submit-btn">
+            Submit Request
+          </button>
+
+          <a href="{% url 'dashboard' %}"
+             class="cancel-btn">
+            Cancel
+          </a>
+        </div>
+
+      </form>
+
+    </div>
+  </div>
+
+  <div class="report-info">
+    <strong>What happens next?</strong>
+    After submission, your request will be reviewed
+    by a coordinator. A qualified technician can then
+    be assigned to handle the reported problem.
+  </div>
+
+</div>
+
+{% endblock %}
