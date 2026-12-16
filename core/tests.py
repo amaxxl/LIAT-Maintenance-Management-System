@@ -579,6 +579,132 @@ class WorkflowTests(TestCase):
         self.assertEqual(StatusHistory.objects.filter(request=self.req).count(), 1)
 
 
+    def test_release_returns_request_to_shared_intake_with_audit(self):
+        """The owning coordinator may release work without erasing its history."""
+        self.review_assign()
+        perform_action(
+            self.req.pk, self.coord, 'release',
+            reason='Facilities team should handle this issue',
+        )
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.UNDER_REVIEW)
+        self.assertIsNone(self.req.group_id)
+        self.assertIsNone(self.req.technician_id)
+        self.assertTrue(can_view(self.outsider, self.req))
+        self.assertFalse(can_view(self.tech, self.req))
+
+        assignments = list(
+            AssignmentHistory.objects.filter(request=self.req).order_by('pk')
+        )
+        self.assertEqual(len(assignments), 2)
+        self.assertEqual(assignments[0].new_group_id, self.group.pk)
+        self.assertEqual(assignments[0].new_technician_id, self.tech.pk)
+        self.assertEqual(assignments[1].old_group_id, self.group.pk)
+        self.assertEqual(assignments[1].old_technician_id, self.tech.pk)
+        self.assertIsNone(assignments[1].new_group_id)
+        self.assertIsNone(assignments[1].new_technician_id)
+        self.assertEqual(assignments[1].actor, self.coord)
+        self.assertEqual(assignments[1].reason, 'Facilities team should handle this issue')
+
+        last_status = StatusHistory.objects.filter(request=self.req).order_by('-pk').first()
+        self.assertEqual(last_status.old_status, R.ASSIGNED)
+        self.assertEqual(last_status.new_status, R.UNDER_REVIEW)
+        self.assertEqual(last_status.reason, 'Facilities team should handle this issue')
+
+    def test_release_is_denied_to_other_groups_and_non_coordinators(self):
+        """Out-of-scope coordinators and all other roles cannot release work."""
+        self.review_assign()
+        for actor in (self.outsider, self.admin, self.requester, self.tech):
+            with self.subTest(actor=actor.username):
+                with self.assertRaises(PermissionDenied):
+                    perform_action(
+                        self.req.pk, actor, 'release',
+                        reason='Attempted unauthorised transfer',
+                    )
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.ASSIGNED)
+        self.assertEqual(self.req.group_id, self.group.pk)
+        self.assertEqual(self.req.technician_id, self.tech.pk)
+        self.assertEqual(AssignmentHistory.objects.filter(request=self.req).count(), 1)
+        self.assertEqual(StatusHistory.objects.filter(request=self.req).count(), 2)
+
+    def test_release_requires_reason_and_valid_status(self):
+        """A release must explain the transfer and must concern owned work."""
+        with self.assertRaises(ValidationError):
+            perform_action(self.req.pk, self.coord, 'release', reason='Not assigned yet')
+
+        self.review_assign()
+        with self.assertRaises(ValidationError):
+            perform_action(self.req.pk, self.coord, 'release', reason='   ')
+
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.ASSIGNED)
+        self.assertEqual(self.req.group_id, self.group.pk)
+        self.assertEqual(self.req.technician_id, self.tech.pk)
+        self.assertEqual(AssignmentHistory.objects.filter(request=self.req).count(), 1)
+        self.assertEqual(StatusHistory.objects.filter(request=self.req).count(), 2)
+
+        # The HTTP form must also reject the release when the reason is blank.
+        self.login(self.coord)
+        response = self.client.post(reverse('request_action', args=[self.req.pk]), {
+            'action': 'release', 'reason': '  ',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.ASSIGNED)
+        self.assertEqual(AssignmentHistory.objects.filter(request=self.req).count(), 1)
+
+    def test_release_via_form_allows_new_group_to_take_ownership(self):
+        """An authorised handoff enables another scoped coordinator to assign."""
+        facilities_tech = User.objects.create_user(
+            username='facilities_tech', password='StrongDemo123!'
+        )
+        Profile.objects.create(
+            user=facilities_tech, role=Profile.TECHNICIAN,
+            account_type='employee', unit=self.unit2,
+        )
+        GroupMembership.objects.create(
+            technician=facilities_tech, group=self.other_group,
+        )
+        TechnicianCompetency.objects.create(
+            technician=facilities_tech, category=self.cat,
+            problem_type=self.problem,
+        )
+        self.review_assign()
+        self.login(self.coord)
+        detail = self.client.get(reverse('request_detail', args=[self.req.pk]))
+        self.assertContains(detail, 'Release to shared intake')
+        response = self.client.post(reverse('request_action', args=[self.req.pk]), {
+            'action': 'release',
+            'reason': 'Needs facilities maintenance',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.UNDER_REVIEW)
+        self.assertIsNone(self.req.group_id)
+        self.assertTrue(can_view(self.outsider, self.req))
+
+        self.login(self.outsider)
+        detail = self.client.get(reverse('request_detail', args=[self.req.pk]))
+        self.assertEqual(detail.status_code, 200)
+        response = self.client.post(reverse('request_action', args=[self.req.pk]), {
+            'action': 'assign',
+            'group': str(self.other_group.pk),
+            'technician': str(facilities_tech.pk),
+            'reason': 'Facilities specialist is qualified',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, R.ASSIGNED)
+        self.assertEqual(self.req.group_id, self.other_group.pk)
+        self.assertEqual(self.req.technician_id, facilities_tech.pk)
+        self.assertFalse(can_view(self.coord, self.req))
+        self.assertTrue(can_view(self.outsider, self.req))
+        self.assertTrue(can_view(facilities_tech, self.req))
+        self.assertEqual(AssignmentHistory.objects.filter(request=self.req).count(), 3)
+
+
+
 class AdministratorPermissionTests(TestCase):
     """Prevent stale Django privileges from bypassing the current LIAT role."""
 
