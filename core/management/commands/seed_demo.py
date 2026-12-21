@@ -71,6 +71,8 @@ class Command(BaseCommand):
             'Lab 205': location(units['Teaching Laboratories'], 'Lab 205'),
             'Lab 206': location(units['Teaching Laboratories'], 'Lab 206'),
             'Office 301': location(units['Administration'], 'Office 301'),
+            'IT Office 110': location(units['Information Technology'], 'IT Office 110'),
+            'Seminar 208': location(units['Teaching Laboratories'], 'Seminar 208'),
             'Corridor A': location(units['Administration'], 'Corridor A'),
         }
         cats = {}
@@ -86,6 +88,9 @@ class Command(BaseCommand):
             'router': equipment('LIAT-NET-206', 'Laboratory network router', cats['Network Equipment'], locs['Lab 206']),
             'printer': equipment('LIAT-PRINT-301', 'Administration printer', cats['Printer'], locs['Office 301']),
             'chair': equipment('LIAT-CHAIR-204', 'Laboratory chair', cats['Furniture'], locs['Lab 204']),
+            'officepc': equipment('LIAT-PC-110', 'IT office workstation', cats['Computer'], locs['IT Office 110']),
+            'seminarprojector': equipment('LIAT-PROJ-208', 'Seminar projector', cats['Projector'], locs['Seminar 208']),
+            'seminarchair': equipment('LIAT-CHAIR-208', 'Seminar chair', cats['Furniture'], locs['Seminar 208']),
             'light': equipment('LIAT-LIGHT-A', 'Corridor ceiling light', cats['Lighting'], locs['Corridor A']),
         }
         it, _ = MaintenanceGroup.objects.get_or_create(name='IT Maintenance')
@@ -132,6 +137,18 @@ class Command(BaseCommand):
              'The fan vibrates and the computer becomes unusually loud.'),
             ('Printer paper jam resolved', 'printer', 'Printing failure', 'low', 'closed', employee2, coordinator1, technician2,
              'The printer repeatedly jammed when printing multiple pages.'),
+            ('Office workstation freezes after login', 'officepc', 'Hardware fault', 'high', 'assigned', employee1, coordinator1, technician1,
+             'The workstation becomes unresponsive after opening the course management application.'),
+            ('Seminar projector displays tinted image', 'seminarprojector', 'Display problem', 'medium', 'completed', student, coordinator1, technician2,
+             'The image has a green tint when connected to the room laptop.'),
+            ('Seminar chair has loose seat', 'seminarchair', 'Furniture damage', 'medium', 'assigned', student, coordinator2, technician3,
+             'The seat moves when pressure is applied; the chair has been removed from use.'),
+            ('Office printer feeds multiple sheets', 'printer', 'Printing failure', 'medium', 'closed', employee2, coordinator1, technician2,
+             'The printer pulls several sheets at once from its main tray.'),
+            ('Laboratory computer shuts down under load', 'computer', 'Hardware fault', 'high', 'in_progress', student, coordinator1, technician1,
+             'The computer switches off after ten minutes of running a simulation.'),
+            ('Router port intermittently fails', 'router', 'Network connectivity issue', 'medium', 'under_review', employee1, coordinator1, None,
+             'Workstations connected to port four lose network access intermittently.'),
             ('Duplicate projector fault report', 'projector', 'Display problem', 'low', 'rejected', student, coordinator1, None,
              'Second report of an already registered projector issue.'),
         ]
@@ -158,6 +175,7 @@ class Command(BaseCommand):
             perform_action(req.pk, coord, 'assign', group=group, technician=tech,
                            reason='Selected an available technician with matching competencies')
             if target == 'assigned':
+                perform_action(req.pk, coord, 'set_due', reason='Scheduled inspection before the next teaching session', due_at=timezone.now()+timedelta(days=3))
                 continue
             perform_action(req.pk, tech, 'start', reason='Started diagnosis and maintenance work')
             if label == 'Corridor light remains out':
@@ -181,7 +199,7 @@ class Command(BaseCommand):
             if target == 'in_progress':
                 continue
             perform_action(req.pk, tech, 'complete',
-                           reason='Inspected the equipment, repaired the fault and verified operation')
+                           reason={'Computer fan makes unusual noise':'Removed dust, replaced the worn fan and verified stable temperatures under load.', 'Printer paper jam resolved':'Removed torn paper, cleaned feed rollers and verified ten consecutive prints.', 'Seminar projector displays tinted image':'Replaced the damaged HDMI cable and verified colour accuracy using a test image.', 'Office printer feeds multiple sheets':'Cleaned separation pad and feed rollers; verified single-sheet feeding on a ten-page job.'}.get(label, 'Diagnosed and corrected the reported fault, then verified normal operation.'))
             if target == 'closed':
                 perform_action(req.pk, coord, 'close', reason='Verified the completed repair')
 

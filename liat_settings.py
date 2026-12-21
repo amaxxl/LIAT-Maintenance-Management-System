@@ -3,7 +3,7 @@ from pathlib import Path
 BASE_DIR=Path(__file__).resolve().parent
 SECRET_KEY=os.getenv('DJANGO_SECRET_KEY','development-only-change-this-secret')
 DEBUG=os.getenv('DJANGO_DEBUG','1')=='1'
-ALLOWED_HOSTS=['127.0.0.1','localhost']
+ALLOWED_HOSTS=['127.0.0.1','localhost'] + [h.strip() for h in os.getenv('LIAT_ALLOWED_HOSTS','').split(',') if h.strip()]
 INSTALLED_APPS=[
     'core.admin_config.LIATAdminConfig',
     'django.contrib.auth',
