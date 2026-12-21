@@ -71,6 +71,7 @@ Existing account passwords are not changed by seed_demo.
   employee2      Requester (employee; privacy checks)
   technician1    Technician (IT Maintenance)
   technician2    Technician (IT Maintenance)
+  technician3    Technician (Facilities Maintenance)
   coordinator1   Maintenance Coordinator (IT Maintenance scope)
   coordinator2   Maintenance Coordinator (Facilities scope)
   admin1         Academy Administrator (Django Admin access)
@@ -107,7 +108,7 @@ with seeded demo users. Do not publish any real passwords or local database.
 
 7. DEMONSTRATION FLOW
 ---------------------
-Sign in as student1; submit a problem for LIAT-PC-001. Then sign in as
+Sign in as student1; submit a problem for LIAT-PC-204. Then sign in as
 coordinator1 to review and assign the request to technician1. As the
 technician, start work and complete it with a resolution note. As the
 coordinator, set/change a deadline if appropriate, verify audit history,
@@ -118,30 +119,22 @@ coordinator2, and inspect reports and dashboard filters.
 
 8. AUTOMATED TESTS AND CURRENT VERIFICATION
 -------------------------------------------
-Command: .\.venv\Scripts\python.exe manage.py test
 
-Previously, the developer observed 38 successful tests in the Windows setup.
-Four new automated regression tests cover inactive login, account deactivation/
-reactivation, and injected-failure rollback for status and assignment history.
-The current core/tests.py thus contains 42 discovered test methods.
+Command: python manage.py test
 
-On 15 December 2026 in an isolated Linux review environment:
-  Found 42 test(s).
-  System check identified no issues (0 silenced).
-  Ran 42 tests in 1.430s
-  OK
+Found 50 test(s).
+System check identified no issues.
+All 50 tests passed successfully.
 
-This verification used the same Django 5.2.19 framework and a TEMPORARY
-fast password hasher solely to speed up testing. The normal project settings
-were NOT changed. Four new tests also passed with normal hashing.
-Running the full suite with the normal password hasher on the review machine
-was stopped because it exceeded the runner time limit; this is not a failure
-result and is not an independent university-laptop verification.
+The test suite covers access control, account management,
+master-data operations, password security, maintenance workflows,
+cross-group handoff, historical records and transaction rollback.
 
-To reproduce with normal settings, run the command at the start of this section.
-Cross-group transfer, 3-participant usability measurement, database backup/
-restore, and deployment on a second physical computer remain unverified.
+Database restoration and the maintenance workflow were verified
+in a separate application environment.
 
+Independent installation, physical local-network testing and
+participant-based usability testing remain pending.
 9. DATABASE, VERSION HISTORY AND BACKUP
 ---------------------------------------
 The default SQLite file is liat_dev.sqlite3 in the project root. It is
@@ -156,8 +149,7 @@ migration plan. Fresh installation is recommended for reviewers.
 
 Git repository:
 https://github.com/amaxxl/LIAT-Maintenance-Management-System
-Access is private unless the owner changes the setting; reviewers need a
-GitHub invitation. Commit history records separate development corrections.
+Repository access depends on its GitHub visibility settings. Commit history records separate development corrections.
 
 10. LIMITATIONS AND SECURITY
 ----------------------------
@@ -195,3 +187,4 @@ TEST_CHECKLIST.md              Manual browser-verification checklist
 
 This documentation describes the prototype and must be checked against the
 actual final GitHub commit before it is sent to the supervisor.
+

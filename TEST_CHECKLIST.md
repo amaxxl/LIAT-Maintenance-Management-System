@@ -1,17 +1,16 @@
-# LIAT Maintenance Management System — verification checklist (15 December 2026)
+# LIAT Maintenance Management System - Verification Checklist
 
-**Automated verification:** Source contains 42 Django tests, comprising the
-previous 38 and four additional inactive-account/rollback regressions.
-On 15 December 2026, all 42 tests passed with Django 5.2.19 in an isolated
-Linux review environment with a test-only fast password hasher; four new
-regressions also passed under the regular hasher. Do not equate this with a
-completed real-user usability test or clean installation on a university laptop.
+**Automated verification:** All 50 Django tests passed successfully.
 
-**Outstanding supervisor requirements:** controlled transfer between separately
-scoped maintenance groups; corrected UML/ER diagrams; full account-lifecycle
-and administrator master-data acceptance checks; 3-person usability study;
-database backup+restore comparison; cross-machine installation test.
+Additional verification covers administrator account management,
+master data, password hashing, transaction rollback and controlled
+cross-group handoff.
 
+Database restoration and the complete maintenance workflow were
+verified in a separate application environment.
+
+Outstanding verification: three-participant usability testing,
+independent installation and local-network testing.
 ## Fresh-install verification
 
 Use a separate fresh clone or extracted source folder, NOT the folder that
@@ -80,3 +79,4 @@ The current prototype is Django templates + SQLite; Vue/DRF and a verified
 PostgreSQL installation are not implemented. Production deployment, advanced
 backup/restore, penetration testing, performance/concurrency validation and
 report export are outside the current tested scope.
+

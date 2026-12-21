@@ -32,10 +32,16 @@ Open <http://127.0.0.1:8000/login/>. The prototype was developed on Python 3.14.
 
 ## Verification
 
-The current release contains **42 discovered Django tests** (38 previously present in `core/tests.py` plus 4 targeted regression tests). On 15 December 2026, 42/42 passed in an isolated Linux verification environment using Django 5.2.19 and a **test-only fast password hasher**; no production settings were changed. Four targeted tests additionally passed using the normal password hasher. Full fresh-clone verification on a university laptop, end-to-end usability testing, and database restoration remain pending. See `TEST_CHECKLIST.md`.
+All 50 automated Django tests passed successfully on the Windows development computer. Django system checks reported no issues.
 
+Tests cover role-based access, account management, master-data management, technician eligibility, cross-group handoff, workflow transitions, password hashing, deadline management and transaction rollback.
+
+Database restoration and the complete maintenance workflow were verified in a separate application environment.
+
+Independent installation on another physical computer, local-network testing and participant-based usability evaluation remain pending.
 ## Scope and safety
 
 **Local prototype only.** The running UI uses Django templates and SQLite; Vue, Django REST Framework, a verified PostgreSQL deployment and production hosting are **not implemented** in this release. The source contains fictional demo credentials and development-only defaults; do not deploy this project on the public internet or commit a local SQLite database or real secrets. See `README.txt` for the complete explanation.
 
 Development history is preserved through the Git commit log when this revision is committed to the repository. Thesis descriptions should reflect only verified features and clearly disclose AI assistance as required by university policy.
+
