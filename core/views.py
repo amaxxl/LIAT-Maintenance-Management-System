@@ -3,7 +3,7 @@ from datetime import date
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q, Count
+from django.db.models import Q, Count, Case, When, Value, IntegerField, F
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 
@@ -64,8 +64,31 @@ def dashboard(request):
         pk__in=visible.values('equipment_id')
     ).order_by('asset_tag')
     qs = filtered_requests(request, visible)
+    finished = [R.COMPLETED, R.CLOSED, R.REJECTED]
+    overdue_filter = Q(due_at__lt=timezone.now()) & ~Q(status__in=finished)
+    qs = qs.annotate(
+        finished_rank=Case(When(status__in=finished, then=Value(1)), default=Value(0), output_field=IntegerField()),
+        overdue_rank=Case(When(overdue_filter, then=Value(0)), default=Value(1), output_field=IntegerField()),
+        priority_rank=Case(When(priority='high', then=Value(0)), When(priority='medium', then=Value(1)), default=Value(2), output_field=IntegerField()),
+    )
+    sort_options = {
+        'urgent': ('overdue_rank', 'priority_rank', F('due_at').asc(nulls_last=True), '-created_at'),
+        'newest': ('-created_at',),
+        'oldest': ('created_at',),
+        'deadline': (F('due_at').asc(nulls_last=True), 'priority_rank', '-created_at'),
+        'priority': ('priority_rank', F('due_at').asc(nulls_last=True), '-created_at'),
+    }
+    selected_sort = request.GET.get('sort')
+    if selected_sort not in sort_options:
+        selected_sort = 'urgent' if user_role in (Profile.COORDINATOR, Profile.TECHNICIAN) else 'newest'
+    qs = qs.order_by('finished_rank', *sort_options[selected_sort], 'pk')
+    counts = dict(qs.order_by().values_list('status').annotate(n=Count('id')))
+    metrics = dict(total=sum(counts.values()), review=counts.get(R.SUBMITTED, 0)+counts.get(R.UNDER_REVIEW, 0),
+        active=counts.get(R.ASSIGNED, 0)+counts.get(R.IN_PROGRESS, 0),
+        finished=counts.get(R.COMPLETED, 0)+counts.get(R.CLOSED, 0),
+        rejected=counts.get(R.REJECTED, 0), overdue=qs.filter(overdue_filter).count())
     return render(request, 'core/dashboard.html', {
-        'requests': qs, 'role': user_role, 'statuses': R.STATUSES,
+        'requests': qs, 'role': user_role, 'statuses': R.STATUSES, 'metrics': metrics, 'selected_sort': selected_sort,
         'groups': groups, 'equipment_choices': equipment_choices, 'filters': request.GET,
         'priority_options': [('low', 'Low'), ('medium', 'Medium'), ('high', 'High')],
         'can_report': user_role == Profile.REQUESTER,
@@ -96,16 +119,17 @@ def action_form_context(user, item, data=None):
     if role(user) == Profile.COORDINATOR:
         for group in form.fields['group'].queryset:
             eligible[str(group.pk)] = list(eligible_technicians(
-                group, item.equipment.category, item.problem_type
+                group, item.equipment.category, item.effective_problem_type
             ).values_list('id', flat=True))
-    return {'action_form': form, 'eligible_by_group': eligible}
+    return {'action_form': form, 'eligible_by_group': eligible,
+            'no_eligible': any(a[0]=='assign' for a in actions) and not any(eligible.values())}
 
 
 @login_required
 def request_detail(request, pk):
     obj = get_object_or_404(R.objects.select_related(
-        'equipment__location__unit', 'group', 'technician', 'reporter', 'problem_type'
-    ).prefetch_related('status_history__actor', 'assignment_history', 'work_logs__author', 'due_date_history__actor'), pk=pk)
+        'equipment__location__unit', 'group', 'technician', 'reporter', 'problem_type', 'refined_problem_type'
+    ).prefetch_related('status_history__actor', 'assignment_history', 'work_logs__author', 'due_date_history__actor', 'classification_history__actor', 'classification_history__old_problem_type', 'classification_history__new_problem_type'), pk=pk)
     if not can_view(request.user, obj):
         raise PermissionDenied('This request is not visible to your role')
     context = {'item': obj, 'role': role(request.user)}
@@ -129,11 +153,14 @@ def request_action(request, pk):
         return redirect('request_detail', pk=pk)
     action = form.cleaned_data
     try:
-        perform_action(
+        updated = perform_action(
             pk, request.user, action['action'], action['reason'],
             action.get('group'), action.get('technician'), due_at=action.get('due_at'),
+            refined_problem_type=action.get('refined_problem_type'), destination_group=action.get('destination_group'),
         )
         messages.success(request, 'Maintenance request updated successfully.')
+        if not can_view(request.user, updated):
+            return redirect('dashboard')
     except (ValidationError, PermissionDenied) as exc:
         messages.error(request, '; '.join(exc.messages) if isinstance(exc, ValidationError) else str(exc))
     return redirect('request_detail', pk=pk)

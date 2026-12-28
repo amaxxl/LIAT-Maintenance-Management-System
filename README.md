@@ -1,47 +1,30 @@
-# LIAT Maintenance Management System — Stage 3 Django Prototype
+# LIAT Maintenance Management System
 
-A local demonstration application for managing maintenance requests in one fictional educational institution. Requesters report equipment problems, maintenance coordinators review and assign eligible technicians, technicians record repairs, and coordinators close completed work. The application preserves request histories and original equipment-location snapshots.
+A web application for one fictional educational academy. Students and employees report faults; coordinators classify and route them, assign qualified technicians, maintain deadlines and approve completion. The administrator manages users and master data but cannot perform maintenance workflow actions.
 
-**The authoritative setup and demonstration guide is [README.txt](README.txt).** It includes the precise Windows setup steps, Python version, migration instructions, local demonstration users, test command, implemented functionality and limitations requested for supervisor review.
+## Local installation
 
-## Quick start (Windows PowerShell)
+See [README.txt](README.txt) for commands, demo accounts and local credentials. The normal verification command is `python manage.py test`. Use the included migration files; do not generate migrations during installation.
 
-Open a terminal in the project root (the directory containing `manage.py`):
+## Hosted demonstration
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe manage.py migrate
-.\.venv\Scripts\python.exe manage.py seed_demo
-.\.venv\Scripts\python.exe manage.py test
-.\.venv\Scripts\python.exe manage.py runserver
-```
+The [public demonstration](https://liat.pythonanywhere.com) is hosted on PythonAnywhere. The hosted instance uses Python 3.12, Django 5.2, SQLite, WSGI and HTTPS. The December 28 revision must be deployed and verified separately. Hosted login passwords are distributed privately and must never be published. See [DEPLOYMENT.md](DEPLOYMENT.md) for controlled update and rollback steps.
 
-Open <http://127.0.0.1:8000/login/>. The prototype was developed on Python 3.14.5 with Django 5.2.19. The supervisor separately verified an earlier revision with Python 3.12.16 and Django 5.2.19. For the new revision, test on the target machine before making portability claims.
+## Current functionality
 
-**Do not run `makemigrations` during normal setup.** The tracked files `core/migrations/0001_initial.py` and `core/migrations/0002_duedatehistory.py` are included; `migrate` applies them.
-
-## Features
-
-- Separate requester, technician, coordinator and administrator permissions.
-- Shared unassigned intake, group-scoped assignment, technician eligibility checks, status transitions and reassignment.
-- Completion notes, coordinator approval, immutable original-location snapshots and historical audit records.
-- Optional coordinator-maintained due dates with reason/history and overdue reporting.
-- Role-scoped dashboard with search plus status, equipment, group, priority, submitted-date-range and overdue filters.
-- Reports, Django Admin master-data management and regression tests.
+- Role-scoped visibility and coordinator authorisation.
+- Original problem type and equipment-location snapshots are immutable through the workflow.
+- Review-stage classification refinement and forwarding without a technician; classification and allocation changes retain actors, reasons and histories.
+- Assignment requires an active matching account, membership and competency. First assignment needs no reason; subsequent assignments do.
+- Unassigned/routed work may remain under review if no suitable technician is available; contact the administrator to arrange qualified support.
+- Deadline and submission dates, clickable titles, overdue highlighting, rejected and overdue statistics, and configurable task sorting with finished work last.
+- Transactional maintenance workflow, repair histories, administration and reporting.
 
 ## Verification
 
-All 50 automated Django tests passed successfully on the Windows development computer. Django system checks reported no issues.
+See [TEST_CHECKLIST.md](TEST_CHECKLIST.md) for the automated coverage and outstanding practical checks. A successful automated suite is not evidence that usability and independent physical installation have been completed.
 
-Tests cover role-based access, account management, master-data management, technician eligibility, cross-group handoff, workflow transitions, password hashing, deadline management and transaction rollback.
-
-Database restoration and the complete maintenance workflow were verified in a separate application environment.
-
-Independent installation on another physical computer, local-network testing and participant-based usability evaluation remain pending.
-## Scope and safety
-
-**Local prototype only.** The running UI uses Django templates and SQLite; Vue, Django REST Framework, a verified PostgreSQL deployment and production hosting are **not implemented** in this release. The source contains fictional demo credentials and development-only defaults; do not deploy this project on the public internet or commit a local SQLite database or real secrets. See `README.txt` for the complete explanation.
-
-Development history is preserved through the Git commit log when this revision is committed to the repository. Thesis descriptions should reflect only verified features and clearly disclose AI assistance as required by university policy.
-
+The isolated revised-source test run passed all 60 tests with normal Django
+settings (65.264 seconds). Fresh migration and seeding also succeeded. The
+newly revised hosted instance and independent physical installation have not
+yet been verified.

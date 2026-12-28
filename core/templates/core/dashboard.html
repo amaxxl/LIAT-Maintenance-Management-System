@@ -30,7 +30,7 @@
 
   .summary-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
     gap: 15px;
     margin: 24px 0 32px;
   }
@@ -79,6 +79,9 @@
   .card-review { --card-color: #eab308; }
   .card-active { --card-color: #8b5cf6; }
   .card-finished { --card-color: #16a34a; }
+  .card-rejected, .card-overdue { --card-color: #dc2626; }
+  .overdue-row { background: #fff7ed; }
+  .overdue-label { display:block;color:#b91c1c;font-size:12px;font-weight:700; }
 
   .section-heading {
     display: flex;
@@ -309,7 +312,7 @@
   <div class="summary-card card-total">
     <div class="card-label">Total Requests</div>
     <div class="card-number" id="metric-total">
-      {{ requests|length }}
+      {{ metrics.total }}
     </div>
     <div class="card-caption">
       Visible requests
@@ -318,7 +321,7 @@
 
   <div class="summary-card card-review">
     <div class="card-label">Awaiting Review</div>
-    <div class="card-number" id="metric-review">0</div>
+    <div class="card-number" id="metric-review">{{ metrics.review }}</div>
     <div class="card-caption">
       Submitted or under review
     </div>
@@ -326,7 +329,7 @@
 
   <div class="summary-card card-active">
     <div class="card-label">Active Work</div>
-    <div class="card-number" id="metric-active">0</div>
+    <div class="card-number" id="metric-active">{{ metrics.active }}</div>
     <div class="card-caption">
       Assigned or in progress
     </div>
@@ -334,12 +337,16 @@
 
   <div class="summary-card card-finished">
     <div class="card-label">Finished Work</div>
-    <div class="card-number" id="metric-finished">0</div>
+    <div class="card-number" id="metric-finished">{{ metrics.finished }}</div>
     <div class="card-caption">
       Completed or closed
     </div>
   </div>
 
+  <div class="summary-card card-rejected"><div class="card-label">Rejected</div><div class="card-number">{{ metrics.rejected }}</div></div>
+  {% if role == 'coordinator' or role == 'technician' or role == 'admin' %}
+  <div class="summary-card card-overdue"><div class="card-label">Overdue</div><div class="card-number">{{ metrics.overdue }}</div><div class="card-caption">Unfinished work</div></div>
+  {% endif %}
 </div>
 
 <!-- FILTER SECTION -->
@@ -407,7 +414,7 @@
       </select>
     </div>
 
-    <div>
+    {% if role != "requester" %}<div>
       <label for="group">Maintenance group</label>
       <select id="group" name="group">
         <option value="">All groups</option>
@@ -422,6 +429,7 @@
       </select>
     </div>
 
+    {% endif %}
     <div>
       <label for="date_from">Submitted from</label>
       <input
@@ -451,6 +459,15 @@
       </select>
     </div>
 
+    <div><label for="sort">Sort active requests by</label>
+      <select id="sort" name="sort">
+        <option value="urgent" {% if selected_sort == 'urgent' %}selected{% endif %}>Urgency (overdue, priority, deadline)</option>
+        <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>Newest submitted</option>
+        <option value="oldest" {% if selected_sort == 'oldest' %}selected{% endif %}>Oldest submitted</option>
+        <option value="deadline" {% if selected_sort == 'deadline' %}selected{% endif %}>Earliest deadline</option>
+        <option value="priority" {% if selected_sort == 'priority' %}selected{% endif %}>Highest priority</option>
+      </select>
+    </div>
     <div class="filter-buttons">
       <button type="submit">Apply filters</button>
       <a class="reset-link" href="{% url 'dashboard' %}">
@@ -487,14 +504,16 @@
           <th>Asset</th>
           <th>Status</th>
           <th>Priority</th>
-          <th>Group</th>
-          <th>Technician</th>
+          <th>Submitted</th>
+          <th>Deadline</th>
+          {% if role != 'requester' %}<th>Group</th>{% endif %}
+          {% if role == 'coordinator' or role == 'admin' %}<th>Technician</th>{% endif %}
         </tr>
       </thead>
 
       <tbody>
         {% for x in requests %}
-          <tr data-request-row
+          <tr {% if x.is_overdue %}class="overdue-row"{% endif %} data-request-row
               data-status="{{ x.get_status_display }}">
 
             <td>
@@ -505,9 +524,7 @@
             </td>
 
             <td>
-              <span class="request-title">
-                {{ x.title }}
-              </span>
+              <a class="request-title" href="{% url 'request_detail' x.pk %}">{{ x.title }}</a>
             </td>
 
             <td>
@@ -530,19 +547,19 @@
               </span>
             </td>
 
-            <td>
+            <td>{{ x.created_at|date:'Y-m-d H:i' }}</td>
+            <td>{{ x.due_at|date:'Y-m-d H:i'|default:'Not set' }}{% if x.is_overdue %}<span class="overdue-label">Overdue</span>{% endif %}</td>
+            {% if role != 'requester' %}<td>
               {{ x.group.name|default:'Intake queue' }}
-            </td>
+            </td>{% endif %}
 
-            <td>
-              {{ x.technician.username|default:'Unassigned' }}
-            </td>
+            {% if role == 'coordinator' or role == 'admin' %}<td>{{ x.technician.username|default:'Unassigned' }}</td>{% endif %}
 
           </tr>
 
         {% empty %}
           <tr>
-            <td colspan="7" class="empty-state">
+            <td colspan="{% if role == 'requester' %}7{% elif role == 'technician' %}8{% else %}9{% endif %}" class="empty-state">
               No matching visible requests.
               Try adjusting your filters.
             </td>
@@ -555,7 +572,7 @@
 
   <div class="table-footer">
     Request information is restricted to authorised users.
-    Select a request ID to view its details and history.
+    Select a request ID or title to view its details and history.
   </div>
 </div>
 
@@ -611,7 +628,7 @@
       totals.finished++;
       statusPill.dataset.tone = "finished";
 
-    } else if (status.includes("return")) {
+    } else if (status === "rejected" || status.includes("return")) {
       statusPill.dataset.tone = "returned";
     }
 
@@ -634,17 +651,6 @@
     }
   });
 
-  document.getElementById("metric-total").textContent =
-    rows.length;
-
-  document.getElementById("metric-review").textContent =
-    totals.review;
-
-  document.getElementById("metric-active").textContent =
-    totals.active;
-
-  document.getElementById("metric-finished").textContent =
-    totals.finished;
 })();
 </script>
 

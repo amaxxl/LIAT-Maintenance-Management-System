@@ -1,4 +1,4 @@
-# LIAT Stage 3 local development helper (Windows PowerShell).
+# LIAT local development helper (Windows PowerShell).
 # Run from any folder; always execute commands in the project containing this file.
 # DO NOT use on real data or a public production server; seeds fictional users.
 $ErrorActionPreference = 'Stop'

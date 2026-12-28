@@ -33,7 +33,7 @@ class RequestAdmin(admin.ModelAdmin):
     # Maintenance requests are submitted and managed only by the application workflow.
     # The Academy Administrator can inspect them here, but cannot create, edit, or
     # delete requests without bypassing the validated, audited services.
-    readonly_fields = ('reporter', 'equipment', 'problem_type',
+    readonly_fields = ('reporter', 'equipment', 'problem_type', 'refined_problem_type',
                        'status', 'group', 'technician', 'due_at', 'reported_unit_id',
                        'reported_unit_name', 'reported_location_id',
                        'reported_room_label', 'asset_tag_at_submission')
@@ -61,7 +61,7 @@ class AuditRecordAdmin(admin.ModelAdmin):
         return False
 
 
-for model in (models.StatusHistory, models.AssignmentHistory, models.WorkLog, models.DueDateHistory):
+for model in (models.StatusHistory, models.AssignmentHistory, models.WorkLog, models.DueDateHistory, models.ClassificationHistory):
     admin.site.register(model, AuditRecordAdmin)
 
 for model in (

@@ -236,6 +236,22 @@ class MaintenanceRequest(models.Model):
         on_delete=models.PROTECT,
     )
 
+    # Optional coordinator classification; original problem_type is immutable.
+    refined_problem_type = models.ForeignKey(
+        ProblemType, on_delete=models.PROTECT, null=True, blank=True,
+        related_name='refined_requests',
+    )
+
+    @property
+    def effective_problem_type(self):
+        return self.refined_problem_type or self.problem_type
+
+    @property
+    def is_overdue(self):
+        from django.utils import timezone
+        return bool(self.due_at and self.due_at < timezone.now() and
+                    self.status not in (self.COMPLETED, self.CLOSED, self.REJECTED))
+
     title = models.CharField(max_length=150)
     description = models.TextField()
 
@@ -450,3 +466,20 @@ class WorkLog(models.Model):
 
     note = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ClassificationHistory(models.Model):
+    """Append-only application record of coordinator fault refinements."""
+
+    request = models.ForeignKey(MaintenanceRequest, on_delete=models.CASCADE,
+                                related_name='classification_history')
+    actor = models.ForeignKey(User, on_delete=models.PROTECT)
+    old_problem_type = models.ForeignKey(ProblemType, on_delete=models.PROTECT,
+                                         related_name='+')
+    new_problem_type = models.ForeignKey(ProblemType, on_delete=models.PROTECT,
+                                         related_name='+')
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'pk']
